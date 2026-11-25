@@ -37,3 +37,10 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+### Настройки и данные локального запуска ###
+/config.properties
+/data/
+/logs/
+*.mv.db
+*.trace.db

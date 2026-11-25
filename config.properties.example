@@ -1,0 +1,9 @@
+# Настройки локального запуска
+server.port=8080
+server.workers=4
+db.path=data/dispatch
+db.user=sa
+db.password=
+jobs.interval.seconds=30
+session.minutes=120
+log.directory=logs
