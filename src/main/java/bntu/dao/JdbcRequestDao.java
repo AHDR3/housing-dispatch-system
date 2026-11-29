@@ -150,7 +150,7 @@ public final class JdbcRequestDao implements RequestDao {
 
     @Override
     public void changeStatus(long id, long version, RequestStatus status, LocalDateTime closedAt,
-                             boolean overdue, long actorId, LocalDateTime now) {
+                             boolean deadlinePassed, long actorId, LocalDateTime now) {
         String sql = """
                 UPDATE dispatch_requests
                 SET status = ?, closed_at = ?, overdue = ?, version = version + 1
@@ -162,11 +162,11 @@ public final class JdbcRequestDao implements RequestDao {
             try (var statement = connection.prepareStatement(sql)) {
                 statement.setString(1, status.name());
                 statement.setObject(2, closedAt, Types.TIMESTAMP);
-                statement.setBoolean(3, overdue);
+                statement.setBoolean(3, closedAt == null && deadlinePassed);
                 statement.setLong(4, id);
                 statement.executeUpdate();
             }
-            if (overdue && !old.overdue()) {
+            if (deadlinePassed && !old.overdue()) {
                 insertEvent(connection, id, null, EventType.OVERDUE, null, null, now);
             }
             insertEvent(connection, id, actorId, EventType.STATUS_CHANGED, old.status(), status, now);

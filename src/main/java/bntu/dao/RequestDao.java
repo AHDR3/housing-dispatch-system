@@ -25,7 +25,7 @@ public interface RequestDao {
                 long actorId, LocalDateTime now);
 
     void changeStatus(long id, long version, RequestStatus status, LocalDateTime closedAt,
-                      boolean overdue, long actorId, LocalDateTime now);
+                      boolean deadlinePassed, long actorId, LocalDateTime now);
 
     void delete(long id, long version);
 
