@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Диспетчерская ЖКХ</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script defer src="/app.js"></script>
+</head>
+<body>
+<p id="bootStatus" class="boot-status" role="status">Подключение к диспетчерской…</p>
+
+<main id="loginScreen" class="login-screen" hidden>
+    <div class="login-card">
+        <div class="login-brand"><span class="brand-mark" aria-hidden="true">Д</span> Диспетчерская ЖКХ</div>
+        <h1>Вход в систему</h1>
+        <p class="muted">Введите логин и пароль сотрудника.</p>
+        <form id="loginForm" class="login-form" method="post">
+            <label>Логин
+                <input id="login" name="login" autocomplete="username" maxlength="30" required>
+            </label>
+            <label>Пароль
+                <input id="password" name="password" type="password" autocomplete="current-password"
+                       maxlength="128" required>
+            </label>
+            <p id="loginError" class="feedback error" role="alert"></p>
+            <button type="submit" class="button primary">Войти</button>
+        </form>
+    </div>
+</main>
+
+<div id="workspace" class="app-layout" hidden>
+    <aside class="sidebar">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">Д</span>
+            <div><strong>Диспетчерская</strong><small>Служба ЖКХ</small></div>
+        </div>
+        <nav class="navigation" aria-label="Разделы">
+            <button type="button" class="nav-button active" id="journalTab" aria-current="page">Журнал заявок</button>
+        </nav>
+
+        <div class="sidebar-account">
+            <div>
+                <strong id="actorName"></strong>
+                <small id="actorRole"></small>
+            </div>
+            <button id="logout" type="button" class="button secondary logout">Выйти</button>
+        </div>
+    </aside>
+
+    <main class="main-content" id="journalView">
+        <header class="page-header">
+            <div><h1>Журнал заявок</h1><p class="muted">Входящие обращения жильцов</p></div>
+        </header>
+        <p id="workspaceError" class="feedback error" role="alert"></p>
+        <section class="panel" aria-labelledby="requestListHeading">
+            <header class="panel-header">
+                <h2 id="requestListHeading">Заявки</h2>
+            </header>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Список заявок">
+                <table>
+                    <thead>
+                    <tr><th scope="col">№</th><th scope="col">Адрес</th><th scope="col">Тип проблемы</th>
+                        <th scope="col">Статус</th><th scope="col">Срок</th></tr>
+                    </thead>
+                    <tbody id="requestRows"></tbody>
+                </table>
+            </div>
+            <p id="listFeedback" class="list-message muted" role="status"></p>
+        </section>
+    </main>
+</div>
+
+<noscript><p class="boot-status">Для работы с журналом включите JavaScript в браузере.</p></noscript>
+</body>
+</html>
