@@ -52,25 +52,127 @@
     <main class="main-content" id="journalView">
         <header class="page-header">
             <div><h1>Журнал заявок</h1><p class="muted">Входящие обращения жильцов</p></div>
+            <button type="button" class="button primary" id="newRequest"><span aria-hidden="true">+</span> Новая заявка</button>
         </header>
         <p id="workspaceError" class="feedback error" role="alert"></p>
+        <form class="panel filters" id="filterForm" aria-label="Поиск и фильтры">
+            <div class="filter-fields">
+                <label>Поиск
+                    <input id="filterSearch" type="search" maxlength="100" placeholder="Адрес, квартира или описание">
+                </label>
+                <label>Статус
+                    <select id="filterStatus">
+                        <option value="">Все статусы</option>
+                        <option value="NEW">Новая</option>
+                        <option value="IN_PROGRESS">В работе</option>
+                        <option value="RESOLVED">Выполнена</option>
+                        <option value="CANCELLED">Отменена</option>
+                    </select>
+                </label>
+                <label>Тип проблемы
+                    <select id="filterCategory"><option value="">Все типы</option></select>
+                </label>
+                <label>Дом
+                    <select id="filterBuilding"><option value="">Все дома</option></select>
+                </label>
+            </div>
+            <div class="filter-footer">
+                <label class="inline-field">Сортировка
+                    <select id="filterSort">
+                        <option value="NEWEST">Сначала новые</option>
+                        <option value="OLDEST">Сначала старые</option>
+                        <option value="DUE">По сроку</option>
+                        <option value="ADDRESS">По адресу</option>
+                    </select>
+                </label>
+                <label class="check-field"><input type="checkbox" id="filterOverdue"> Только просроченные</label>
+                <div class="toolbar-end">
+                    <button class="button secondary" id="resetFilters" type="button">Сбросить</button>
+                    <button class="button primary" type="submit">Найти</button>
+                </div>
+            </div>
+        </form>
         <section class="panel" aria-labelledby="requestListHeading">
             <header class="panel-header">
                 <h2 id="requestListHeading">Заявки</h2>
+                <button type="button" class="button secondary compact" id="refreshRequests">Обновить</button>
             </header>
             <div class="table-scroll" tabindex="0" role="region" aria-label="Список заявок">
                 <table>
                     <thead>
-                    <tr><th scope="col">№</th><th scope="col">Адрес</th><th scope="col">Тип проблемы</th>
-                        <th scope="col">Статус</th><th scope="col">Срок</th></tr>
+                    <tr><th scope="col">№</th><th scope="col">Адрес и проблема</th><th scope="col">Тип проблемы</th>
+                        <th scope="col">Статус</th><th scope="col">Срок</th><th scope="col">Поступила</th></tr>
                     </thead>
                     <tbody id="requestRows"></tbody>
                 </table>
             </div>
             <p id="listFeedback" class="list-message muted" role="status"></p>
+            <footer class="paging">
+                <p id="pageCount" class="muted" aria-live="polite"></p>
+                <div class="paging-buttons">
+                    <button class="button secondary compact" id="prevPage" type="button" disabled>Назад</button>
+                    <button class="button secondary compact" id="nextPage" type="button" disabled>Далее</button>
+                </div>
+            </footer>
         </section>
     </main>
 </div>
+
+<dialog id="requestFormDialog" aria-labelledby="requestFormTitle">
+    <header class="dialog-header">
+        <h2 id="requestFormTitle">Новая заявка</h2>
+        <button type="button" class="button secondary compact" data-close="requestFormDialog">Закрыть</button>
+    </header>
+    <form id="requestForm" class="dialog-body request-form" method="post">
+        <div class="form-grid">
+            <label>Дом
+                <select id="formBuilding" required><option value="">Выберите дом</option></select>
+            </label>
+            <label>Квартира
+                <input id="formApartment" type="number" min="1" max="9999" step="1" required>
+            </label>
+        </div>
+        <label>Тип проблемы
+            <select id="formCategory" required><option value="">Выберите тип</option></select>
+        </label>
+        <label>Описание
+            <textarea id="formDescription" rows="4" minlength="10" maxlength="1000" required></textarea>
+        </label>
+        <p id="formError" class="feedback error" role="alert"></p>
+        <div class="dialog-actions">
+            <button class="button secondary" type="button" data-close="requestFormDialog">Отмена</button>
+            <button class="button primary" type="submit" id="saveRequest">Сохранить</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="requestDialog" aria-labelledby="requestTitle">
+    <header class="dialog-header">
+        <div class="detail-title">
+            <h2 id="requestTitle">Заявка</h2>
+            <div id="requestBadge"></div>
+        </div>
+        <button type="button" class="button secondary compact" data-close="requestDialog">Закрыть</button>
+    </header>
+    <div class="dialog-body">
+        <dl id="requestFacts" class="facts"></dl>
+        <h3>Описание проблемы</h3>
+        <p id="requestDescription" class="description"></p>
+        <p id="detailError" class="feedback error" role="alert"></p>
+        <form id="statusForm" class="status-form" method="post">
+            <label>Новый статус <select id="newStatus" required></select></label>
+            <button class="button primary" id="saveStatus" type="submit">Изменить статус</button>
+        </form>
+        <div class="detail-actions">
+            <button class="button secondary" id="editRequest" type="button" hidden>Редактировать</button>
+            <button class="button danger" id="deleteRequest" type="button" hidden>Удалить заявку</button>
+        </div>
+        <section class="history" aria-labelledby="historyTitle">
+            <h3 id="historyTitle">История заявки</h3>
+            <ol id="requestEvents"></ol>
+        </section>
+    </div>
+</dialog>
 
 <noscript><p class="boot-status">Для работы с журналом включите JavaScript в браузере.</p></noscript>
 </body>

@@ -11,6 +11,16 @@ const statusNames = {
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {
     day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
 });
+const state = {
+    page: 1,
+    pageSize: 8,
+    filters: new URLSearchParams(),
+    listSequence: 0,
+    detailSequence: 0,
+    catalog: null,
+    details: null,
+    edit: null
+};
 
 class ApiError extends Error {
     constructor(status, message) {
@@ -47,6 +57,12 @@ async function api(path, method = "GET", data, allowUnauthorized = false) {
 }
 
 function showLogin(message = "") {
+    state.listSequence++;
+    state.detailSequence++;
+    state.catalog = null;
+    state.details = null;
+    ui("requestDialog").close();
+    ui("requestFormDialog").close();
     ui("workspace").hidden = true;
     ui("bootStatus").hidden = true;
     ui("loginScreen").hidden = false;
@@ -62,6 +78,16 @@ async function showWorkspace(actor) {
     ui("loginScreen").hidden = true;
     ui("bootStatus").hidden = true;
     ui("workspace").hidden = false;
+    ui("filterForm").reset();
+    ui("requestRows").replaceChildren();
+    ui("pageCount").textContent = "";
+    state.page = 1;
+    state.filters = new URLSearchParams();
+    try {
+        await loadCatalog();
+    } catch (error) {
+        ui("workspaceError").textContent = error.message;
+    }
     await loadRequests();
 }
 
@@ -88,24 +114,291 @@ function statusBadge(status) {
     return element("span", statusNames[status], "status status-" + status.toLowerCase());
 }
 
+function fillOptions(select, items, placeholder, caption) {
+    const options = items.map((item) => new Option(caption(item), item.id));
+    select.replaceChildren(new Option(placeholder, ""), ...options);
+}
+
+async function loadCatalog() {
+    if (state.catalog) {
+        return;
+    }
+    const catalog = await api("/catalog");
+    const categoryName = (category) => category.name;
+    fillOptions(ui("filterBuilding"), catalog.buildings, "Все дома", address);
+    fillOptions(ui("filterCategory"), catalog.categories, "Все типы", categoryName);
+    fillOptions(ui("formBuilding"), catalog.buildings, "Выберите дом", address);
+    fillOptions(ui("formCategory"), catalog.categories, "Выберите тип", categoryName);
+    state.catalog = catalog;
+}
+
+function readFilters() {
+    const filters = new URLSearchParams();
+    const fields = {
+        q: ui("filterSearch").value.trim(),
+        status: ui("filterStatus").value,
+        categoryId: ui("filterCategory").value,
+        buildingId: ui("filterBuilding").value,
+        sort: ui("filterSort").value
+    };
+    for (const [key, value] of Object.entries(fields)) {
+        if (value) {
+            filters.set(key, value);
+        }
+    }
+    if (ui("filterOverdue").checked) {
+        filters.set("overdue", "true");
+    }
+    return filters;
+}
+
 async function loadRequests() {
+    if (ui("workspace").hidden) {
+        return;
+    }
+    const sequence = ++state.listSequence;
+    const query = new URLSearchParams(state.filters);
+    query.set("page", state.page);
+    query.set("size", state.pageSize);
     ui("listFeedback").textContent = "Загружаем заявки…";
+    ui("prevPage").disabled = true;
+    ui("nextPage").disabled = true;
     try {
-        const page = await api("/requests");
-        const rows = page.items.map((request) => {
-            const row = element("tr");
-            const status = element("td");
-            status.append(statusBadge(request.status));
-            row.append(element("td", request.id), element("td", address(request.building) + ", кв. " + request.apartment),
-                element("td", request.category.name), status, element("td", formatDate(request.dueAt)));
-            return row;
-        });
-        ui("requestRows").replaceChildren(...rows);
-        ui("listFeedback").textContent = rows.length ? "" : "Заявок пока нет.";
+        const page = await api("/requests?" + query);
+        if (sequence !== state.listSequence) {
+            return;
+        }
+        const lastPage = Math.max(1, Math.ceil(page.total / page.pageSize));
+        if (page.page > lastPage) {
+            state.page = lastPage;
+            await loadRequests();
+            return;
+        }
+        ui("requestRows").replaceChildren(...page.items.map(requestRow));
+        ui("listFeedback").textContent = page.total ? "" : "По выбранным условиям заявок нет.";
+        const start = (page.page - 1) * page.pageSize + 1;
+        ui("pageCount").textContent = page.total
+            ? "Показано " + start + "–" + (start + page.items.length - 1) + " из " + page.total
+            : "Найдено: 0";
+        ui("prevPage").disabled = page.page <= 1;
+        ui("nextPage").disabled = page.page >= lastPage;
     } catch (error) {
-        ui("listFeedback").textContent = error.message;
+        if (sequence === state.listSequence) {
+            ui("requestRows").replaceChildren();
+            ui("pageCount").textContent = "";
+            ui("listFeedback").textContent = error.message;
+        }
     }
 }
+
+function requestRow(request) {
+    const row = element("tr");
+    const number = element("td");
+    const link = element("button", "№ " + request.id, "link-button");
+    link.type = "button";
+    link.setAttribute("aria-label", "Открыть заявку № " + request.id);
+    link.addEventListener("click", () => void openDetails(request.id));
+    number.append(link);
+
+    const location = element("td", undefined, "table-address");
+    location.append(element("strong", address(request.building) + ", кв. " + request.apartment),
+        element("span", request.description, "table-description"));
+
+    const status = element("td");
+    status.append(statusBadge(request.status));
+    const due = element("td", formatDate(request.dueAt), "table-date");
+    if (request.overdue) {
+        due.classList.add("late");
+        due.append(element("span", "Просрочена", "late-label"));
+    }
+    row.append(number, location, element("td", request.category.name), status,
+        due, element("td", formatDate(request.createdAt), "table-date"));
+    return row;
+}
+
+async function openDetails(id) {
+    const sequence = ++state.detailSequence;
+    ui("workspaceError").textContent = "";
+    try {
+        const details = await api("/requests/" + id);
+        if (sequence === state.detailSequence && !ui("workspace").hidden) {
+            showDetails(details);
+        }
+    } catch (error) {
+        if (!ui("workspace").hidden) {
+            ui("workspaceError").textContent = error.message;
+        }
+    }
+}
+
+function showDetails(details) {
+    state.details = details;
+    const request = details.request;
+    ui("requestTitle").textContent = "Заявка № " + request.id;
+    ui("requestBadge").replaceChildren(statusBadge(request.status));
+    ui("requestDescription").textContent = request.description;
+    ui("detailError").textContent = "";
+    const facts = [
+        ["Адрес", address(request.building) + ", кв. " + request.apartment],
+        ["Тип проблемы", request.category.name],
+        ["Поступила", formatDate(request.createdAt)],
+        ["Срок", formatDate(request.dueAt) + (request.overdue ? " · просрочена" : "")],
+        ["Зарегистрировал", request.createdBy]
+    ];
+    if (request.closedAt) {
+        facts.push(["Закрыта", formatDate(request.closedAt)]);
+    }
+    ui("requestFacts").replaceChildren(...facts.map(([label, value]) => {
+        const fact = element("div");
+        fact.append(element("dt", label), element("dd", value));
+        return fact;
+    }));
+
+    ui("editRequest").hidden = !details.editable;
+    ui("deleteRequest").hidden = !details.deletable;
+    ui("statusForm").hidden = !details.nextStatuses.length;
+    ui("newStatus").replaceChildren(new Option("Выберите статус", ""),
+        ...details.nextStatuses.map((status) => new Option(statusNames[status], status)));
+    ui("requestEvents").replaceChildren(...details.events.map(eventRow));
+    if (!ui("requestDialog").open) {
+        ui("requestDialog").showModal();
+    }
+}
+
+function eventRow(event) {
+    const labels = {
+        CREATED: "Заявка зарегистрирована",
+        EDITED: "Данные заявки изменены",
+        STATUS_CHANGED: statusNames[event.fromStatus] + " → " + statusNames[event.toStatus],
+        OVERDUE: "Срок исполнения истёк"
+    };
+    const item = element("li");
+    item.append(element("strong", labels[event.type]),
+        element("small", formatDate(event.happenedAt) + " · " + (event.author || "Система")));
+    return item;
+}
+
+async function showForm(request = null) {
+    ui("workspaceError").textContent = "";
+    try {
+        await loadCatalog();
+        if (ui("workspace").hidden) {
+            return;
+        }
+        state.edit = request;
+        ui("requestForm").reset();
+        ui("requestFormTitle").textContent = request ? "Редактирование заявки № " + request.id : "Новая заявка";
+        ui("formError").textContent = "";
+        if (request) {
+            ui("formBuilding").value = request.building.id;
+            ui("formApartment").value = request.apartment;
+            ui("formCategory").value = request.category.id;
+            ui("formDescription").value = request.description;
+            ui("requestDialog").close();
+        }
+        if (!ui("requestFormDialog").open) {
+            ui("requestFormDialog").showModal();
+        }
+    } catch (error) {
+        ui("workspaceError").textContent = error.message;
+    }
+}
+
+ui("filterForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    state.filters = readFilters();
+    state.page = 1;
+    void loadRequests();
+});
+ui("resetFilters").addEventListener("click", () => {
+    ui("filterForm").reset();
+    state.filters = new URLSearchParams();
+    state.page = 1;
+    void loadRequests();
+});
+ui("prevPage").addEventListener("click", () => {
+    state.page--;
+    void loadRequests();
+});
+ui("nextPage").addEventListener("click", () => {
+    state.page++;
+    void loadRequests();
+});
+ui("refreshRequests").addEventListener("click", () => void loadRequests());
+ui("newRequest").addEventListener("click", () => void showForm());
+ui("editRequest").addEventListener("click", () => void showForm(state.details.request));
+
+for (const button of document.querySelectorAll("[data-close]")) {
+    button.addEventListener("click", () => ui(button.dataset.close).close());
+}
+
+ui("requestForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    ui("formError").textContent = "";
+    ui("saveRequest").disabled = true;
+    const edit = state.edit;
+    const fields = {
+        buildingId: Number(ui("formBuilding").value),
+        apartment: ui("formApartment").valueAsNumber,
+        categoryId: Number(ui("formCategory").value),
+        description: ui("formDescription").value
+    };
+    try {
+        const details = edit
+            ? await api("/requests/" + edit.id, "PUT", { version: edit.version, fields })
+            : await api("/requests", "POST", fields);
+        if (ui("requestFormDialog").open) {
+            ui("requestFormDialog").close();
+            showDetails(details);
+        }
+        await loadRequests();
+    } catch (error) {
+        ui("formError").textContent = error.message;
+    } finally {
+        ui("saveRequest").disabled = false;
+    }
+});
+
+ui("statusForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const request = state.details.request;
+    ui("detailError").textContent = "";
+    ui("saveStatus").disabled = true;
+    try {
+        const details = await api("/requests/" + request.id + "/status", "POST", {
+            version: request.version,
+            status: ui("newStatus").value
+        });
+        if (ui("requestDialog").open && state.details.request.id === request.id) {
+            showDetails(details);
+        }
+        await loadRequests();
+    } catch (error) {
+        ui("detailError").textContent = error.message;
+    } finally {
+        ui("saveStatus").disabled = false;
+    }
+});
+
+ui("deleteRequest").addEventListener("click", async () => {
+    const request = state.details.request;
+    if (!window.confirm("Удалить отменённую заявку № " + request.id + " и её историю?")) {
+        return;
+    }
+    ui("detailError").textContent = "";
+    ui("deleteRequest").disabled = true;
+    try {
+        await api("/requests/" + request.id + "?version=" + request.version, "DELETE");
+        if (ui("requestDialog").open && state.details.request.id === request.id) {
+            ui("requestDialog").close();
+        }
+        await loadRequests();
+    } catch (error) {
+        ui("detailError").textContent = error.message;
+    } finally {
+        ui("deleteRequest").disabled = false;
+    }
+});
 
 ui("loginForm").addEventListener("submit", async (event) => {
     event.preventDefault();
