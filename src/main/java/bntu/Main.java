@@ -4,9 +4,11 @@ import bntu.config.AppConfig;
 import bntu.dao.DatabaseInitializer;
 import bntu.dao.JdbcCatalogDao;
 import bntu.dao.JdbcDatabase;
+import bntu.dao.JdbcReportDao;
 import bntu.dao.JdbcRequestDao;
 import bntu.dao.JdbcUserDao;
 import bntu.service.AuthService;
+import bntu.service.DispatchReportService;
 import bntu.service.DispatchService;
 import bntu.web.ApiHandler;
 import bntu.web.WebServer;
@@ -49,7 +51,8 @@ public final class Main {
         Clock clock = Clock.systemDefaultZone();
         var auth = new AuthService(new JdbcUserDao(database), clock, config.sessionLifetime());
         var requests = new DispatchService(new JdbcRequestDao(database), new JdbcCatalogDao(database), clock);
-        var api = new ApiHandler(auth, requests, config.sessionLifetime());
+        var reports = new DispatchReportService(new JdbcReportDao(database));
+        var api = new ApiHandler(auth, requests, reports, config.sessionLifetime());
         var server = new WebServer(config.port(), config.workers(), api);
 
         Runtime.getRuntime().addShutdownHook(new Thread(server::close, "dispatch-shutdown"));

@@ -10,7 +10,9 @@ import bntu.exception.AuthenticationException;
 import bntu.exception.ConflictException;
 import bntu.exception.EntityNotFoundException;
 import bntu.exception.ValidationException;
+import bntu.model.ReportType;
 import bntu.service.AuthenticationService;
+import bntu.service.ReportService;
 import bntu.service.RequestService;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -22,8 +24,11 @@ import com.sun.net.httpserver.HttpHandler;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -40,11 +45,14 @@ public final class ApiHandler implements HttpHandler {
 
     private final AuthenticationService auth;
     private final RequestService requests;
+    private final ReportService reports;
     private final Duration sessionLifetime;
 
-    public ApiHandler(AuthenticationService auth, RequestService requests, Duration sessionLifetime) {
+    public ApiHandler(AuthenticationService auth, RequestService requests, ReportService reports,
+                      Duration sessionLifetime) {
         this.auth = auth;
         this.requests = requests;
+        this.reports = reports;
         this.sessionLifetime = sessionLifetime;
     }
 
@@ -111,6 +119,16 @@ public final class ApiHandler implements HttpHandler {
                 json(exchange, 200, requests.catalog(actor));
             }
             case "/api/requests" -> requestCollection(exchange, actor);
+            case "/api/reports" -> {
+                requireMethod(exchange, "GET");
+                json(exchange, 200, reports.load(actor));
+            }
+            case "/api/reports/export" -> {
+                requireMethod(exchange, "GET");
+                var type = HttpInput.enumValue(HttpInput.query(exchange).get("type"), ReportType.class,
+                        ReportType.STATUS, "вид отчёта");
+                export(exchange, actor, type);
+            }
             default -> requestItem(exchange, actor, path);
         }
     }
@@ -166,8 +184,23 @@ public final class ApiHandler implements HttpHandler {
         exchange.getResponseBody().write(bytes);
     }
 
+    private void export(HttpExchange exchange, Actor actor, ReportType type) throws IOException {
+        String csv = reports.csv(actor, type);
+        Path file = Files.createTempFile("dispatch-report-", ".csv");
+        try {
+            Files.writeString(file, csv, StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/csv; charset=utf-8");
+            exchange.getResponseHeaders().set("Content-Disposition",
+                    "attachment; filename=\"" + type.fileName() + "\"");
+            exchange.sendResponseHeaders(200, Files.size(file));
+            Files.copy(file, exchange.getResponseBody());
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
     private static String sessionToken(HttpExchange exchange) {
-        for (String header : exchange.getRequestHeaders().getOrDefault("Cookie", java.util.List.of())) {
+        for (String header : exchange.getRequestHeaders().getOrDefault("Cookie", List.of())) {
             for (String item : header.split(";")) {
                 String cookie = item.strip();
                 if (cookie.startsWith(COOKIE + "=")) {

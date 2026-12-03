@@ -17,6 +17,7 @@ const state = {
     filters: new URLSearchParams(),
     listSequence: 0,
     detailSequence: 0,
+    reportSequence: 0,
     catalog: null,
     details: null,
     edit: null
@@ -59,6 +60,7 @@ async function api(path, method = "GET", data, allowUnauthorized = false) {
 function showLogin(message = "") {
     state.listSequence++;
     state.detailSequence++;
+    state.reportSequence++;
     state.catalog = null;
     state.details = null;
     ui("requestDialog").close();
@@ -75,6 +77,9 @@ async function showWorkspace(actor) {
     ui("actorName").textContent = actor.displayName;
     ui("actorRole").textContent = actor.role === "ADMIN" ? "Администратор" : "Диспетчер";
     ui("workspaceError").textContent = "";
+    ui("reportsError").textContent = "";
+    showSection("journal");
+    renderMetrics(null);
     ui("loginScreen").hidden = true;
     ui("bootStatus").hidden = true;
     ui("workspace").hidden = false;
@@ -88,7 +93,7 @@ async function showWorkspace(actor) {
     } catch (error) {
         ui("workspaceError").textContent = error.message;
     }
-    await loadRequests();
+    await refreshData();
 }
 
 function element(tag, value, className = "") {
@@ -278,6 +283,82 @@ function eventRow(event) {
     return item;
 }
 
+function showSection(section) {
+    for (const name of ["journal", "reports"]) {
+        const active = name === section;
+        const button = ui(name + "Tab");
+        ui(name + "View").hidden = !active;
+        button.classList.toggle("active", active);
+        if (active) {
+            button.setAttribute("aria-current", "page");
+        } else {
+            button.removeAttribute("aria-current");
+        }
+    }
+}
+
+function renderMetrics(metrics) {
+    ui("metricNew").textContent = metrics?.newCount ?? "—";
+    ui("metricActive").textContent = metrics?.activeCount ?? "—";
+    ui("metricOverdue").textContent = metrics?.overdueCount ?? "—";
+    ui("metricResolved").textContent = metrics?.resolvedCount ?? "—";
+}
+
+function tableReport(id, values, colspan) {
+    const body = ui(id);
+    if (values.length === 0) {
+        const row = element("tr");
+        const cell = element("td", "Нет данных для отчёта.", "report-empty");
+        cell.colSpan = colspan;
+        row.append(cell);
+        body.replaceChildren(row);
+        return;
+    }
+
+    body.replaceChildren(...values.map((fields) => {
+        const row = element("tr");
+        for (const field of fields) {
+            const cell = element("td");
+            if (field instanceof Node) {
+                cell.append(field);
+            } else {
+                cell.textContent = field;
+            }
+            row.append(cell);
+        }
+        return row;
+    }));
+}
+
+async function loadReports() {
+    if (ui("workspace").hidden) {
+        return;
+    }
+    const sequence = ++state.reportSequence;
+    try {
+        const reports = await api("/reports");
+        if (sequence !== state.reportSequence) {
+            return;
+        }
+        ui("reportsError").textContent = "";
+        renderMetrics(reports.metrics);
+        tableReport("reportStatuses", reports.rows.statuses.map((row) =>
+            [statusBadge(row.status), row.total, row.overdue]), 3);
+        tableReport("reportCategories", reports.rows.categories.map((row) =>
+            [row.category, row.total, row.overdue, row.averageHours?.toLocaleString("ru-RU") ?? "—"]), 4);
+        tableReport("reportBuildings", reports.rows.buildings.map((row) =>
+            [row.address, row.total, row.open, row.overdue]), 4);
+    } catch (error) {
+        if (sequence === state.reportSequence) {
+            ui("reportsError").textContent = error.message;
+        }
+    }
+}
+
+function refreshData() {
+    return Promise.all([loadRequests(), loadReports()]);
+}
+
 async function showForm(request = null) {
     ui("workspaceError").textContent = "";
     try {
@@ -324,7 +405,16 @@ ui("nextPage").addEventListener("click", () => {
     state.page++;
     void loadRequests();
 });
-ui("refreshRequests").addEventListener("click", () => void loadRequests());
+ui("refreshRequests").addEventListener("click", () => void refreshData());
+ui("refreshReports").addEventListener("click", () => void loadReports());
+ui("journalTab").addEventListener("click", () => {
+    showSection("journal");
+    void refreshData();
+});
+ui("reportsTab").addEventListener("click", () => {
+    showSection("reports");
+    void loadReports();
+});
 ui("newRequest").addEventListener("click", () => void showForm());
 ui("editRequest").addEventListener("click", () => void showForm(state.details.request));
 
@@ -351,7 +441,7 @@ ui("requestForm").addEventListener("submit", async (event) => {
             ui("requestFormDialog").close();
             showDetails(details);
         }
-        await loadRequests();
+        await refreshData();
     } catch (error) {
         ui("formError").textContent = error.message;
     } finally {
@@ -372,7 +462,7 @@ ui("statusForm").addEventListener("submit", async (event) => {
         if (ui("requestDialog").open && state.details.request.id === request.id) {
             showDetails(details);
         }
-        await loadRequests();
+        await refreshData();
     } catch (error) {
         ui("detailError").textContent = error.message;
     } finally {
@@ -392,7 +482,7 @@ ui("deleteRequest").addEventListener("click", async () => {
         if (ui("requestDialog").open && state.details.request.id === request.id) {
             ui("requestDialog").close();
         }
-        await loadRequests();
+        await refreshData();
     } catch (error) {
         ui("detailError").textContent = error.message;
     } finally {
@@ -425,7 +515,8 @@ ui("logout").addEventListener("click", async (event) => {
         await api("/logout", "POST");
         showLogin();
     } catch (error) {
-        ui("workspaceError").textContent = error.message;
+        const feedback = ui("reportsView").hidden ? "workspaceError" : "reportsError";
+        ui(feedback).textContent = error.message;
     } finally {
         ui("logout").disabled = false;
     }
