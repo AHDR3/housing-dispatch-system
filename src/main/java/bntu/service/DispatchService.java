@@ -25,9 +25,11 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
+import java.util.logging.Logger;
 import java.util.regex.Pattern;
 
 public final class DispatchService implements RequestService {
+    private static final Logger LOG = Logger.getLogger(DispatchService.class.getName());
     private static final Pattern CONTROL_CHARACTERS = Pattern.compile("[\\p{Cc}&&[^\\r\\n\\t]]");
 
     private final RequestDao requests;
@@ -79,6 +81,7 @@ public final class DispatchService implements RequestService {
             LocalDateTime now = now();
             RequestFields fields = validate(input, now);
             long id = requests.create(fields, actor.id(), now);
+            LOG.info(() -> "Зарегистрирована заявка №" + id + " (" + actor.login() + ").");
             return details(actor, requireRequest(id));
         });
     }
@@ -97,6 +100,7 @@ public final class DispatchService implements RequestService {
             LocalDateTime now = now();
             RequestFields fields = validate(edit.fields(), current.createdAt());
             requests.update(id, current.version(), fields, now.isAfter(fields.dueAt()), actor.id(), now);
+            LOG.info(() -> "Изменены данные заявки №" + id + " (" + actor.login() + ").");
             return details(actor, requireRequest(id));
         });
     }
@@ -118,6 +122,8 @@ public final class DispatchService implements RequestService {
             LocalDateTime closedAt = change.status().isOpen() ? null : now;
             requests.changeStatus(id, current.version(), change.status(), closedAt,
                     now.isAfter(current.dueAt()), actor.id(), now);
+            LOG.info(() -> "Заявка №" + id + " переведена в статус " + change.status()
+                    + " (" + actor.login() + ").");
             return details(actor, requireRequest(id));
         });
     }
@@ -134,6 +140,7 @@ public final class DispatchService implements RequestService {
                 throw new ConflictException("Перед удалением заявку нужно отменить.");
             }
             requests.delete(id, current.version());
+            LOG.info(() -> "Удалена заявка №" + id + " (" + actor.login() + ").");
             return null;
         });
     }

@@ -13,9 +13,11 @@ import java.util.Base64;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.logging.Logger;
 import java.util.regex.Pattern;
 
 public final class AuthService implements AuthenticationService {
+    private static final Logger LOG = Logger.getLogger(AuthService.class.getName());
     private static final Pattern LOGIN_PATTERN = Pattern.compile("[a-z0-9._-]{3,30}");
     private final UserDao users;
     private final PasswordHasher passwords = new PasswordHasher();
@@ -50,6 +52,7 @@ public final class AuthService implements AuthenticationService {
         random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         sessions.put(token, new Session(account.actor(), clock.instant().plus(lifetime)));
+        LOG.info(() -> "Вход сотрудника " + account.actor().login() + ".");
         return new Login(token, account.actor());
     }
 

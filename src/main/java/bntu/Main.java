@@ -1,6 +1,7 @@
 package bntu;
 
 import bntu.config.AppConfig;
+import bntu.config.FileLogging;
 import bntu.dao.DatabaseInitializer;
 import bntu.dao.JdbcCatalogDao;
 import bntu.dao.JdbcDatabase;
@@ -10,6 +11,7 @@ import bntu.dao.JdbcUserDao;
 import bntu.service.AuthService;
 import bntu.service.DispatchReportService;
 import bntu.service.DispatchService;
+import bntu.service.MaintenanceJobs;
 import bntu.web.ApiHandler;
 import bntu.web.WebServer;
 
@@ -44,6 +46,7 @@ public final class Main {
             throw new IOException("Файл настроек не найден: " + configFile);
         }
         AppConfig config = AppConfig.load(configFile);
+        FileLogging fileLogging = new FileLogging(config.logDirectory());
         JdbcDatabase database = new JdbcDatabase(config.databasePath(),
                 config.databaseUser(), config.databasePassword());
         new DatabaseInitializer(database).initialize();
@@ -54,9 +57,15 @@ public final class Main {
         var reports = new DispatchReportService(new JdbcReportDao(database));
         var api = new ApiHandler(auth, requests, reports, config.sessionLifetime());
         var server = new WebServer(config.port(), config.workers(), api);
+        var jobs = new MaintenanceJobs(requests, auth);
 
-        Runtime.getRuntime().addShutdownHook(new Thread(server::close, "dispatch-shutdown"));
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try (fileLogging; jobs; server) {
+                LOG.info("Завершение работы диспетчерской.");
+            }
+        }, "dispatch-shutdown"));
         server.start();
+        jobs.start(config.jobInterval());
         LOG.info("Диспетчерская запущена: http://127.0.0.1:" + config.port() + "/");
     }
 }
