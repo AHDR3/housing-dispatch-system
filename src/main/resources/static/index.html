@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Диспетчерская ЖКХ</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script defer src="/app.js"></script>
+</head>
+<body>
+<p id="bootStatus" class="boot-status" role="status">Подключение к диспетчерской…</p>
+
+<main id="loginScreen" class="login-screen" hidden>
+    <div class="login-card">
+        <div class="login-brand"><span class="brand-mark" aria-hidden="true">Д</span> Диспетчерская ЖКХ</div>
+        <h1>Вход в систему</h1>
+        <p class="muted">Введите логин и пароль сотрудника.</p>
+        <form id="loginForm" class="login-form" method="post">
+            <label>Логин
+                <input id="login" name="login" autocomplete="username" maxlength="30" required>
+            </label>
+            <label>Пароль
+                <input id="password" name="password" type="password" autocomplete="current-password"
+                       maxlength="128" required>
+            </label>
+            <p id="loginError" class="feedback error" role="alert"></p>
+            <button type="submit" class="button primary" id="loginButton">Войти</button>
+        </form>
+    </div>
+</main>
+
+<div id="workspace" class="app-layout" hidden>
+    <aside class="sidebar">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">Д</span>
+            <div><strong>Диспетчерская</strong><small>Служба ЖКХ</small></div>
+        </div>
+        <nav class="navigation" aria-label="Разделы">
+            <button type="button" class="nav-button active" id="journalTab" aria-current="page">Журнал заявок</button>
+            <button type="button" class="nav-button" id="reportsTab">Отчёты</button>
+        </nav>
+
+        <div class="sidebar-account">
+            <div>
+                <strong id="actorName"></strong>
+                <small id="actorRole"></small>
+            </div>
+            <button id="logout" type="button" class="button secondary logout">Выйти</button>
+        </div>
+    </aside>
+
+    <main class="main-content" id="journalView">
+        <header class="page-header">
+            <div><h1>Журнал заявок</h1><p class="muted">Входящие обращения жильцов</p></div>
+            <button type="button" class="button primary" id="newRequest"><span aria-hidden="true">+</span> Новая заявка</button>
+        </header>
+        <p id="workspaceError" class="feedback error" role="alert"></p>
+        <dl class="metrics" aria-label="Сводка по заявкам">
+            <div class="metric metric-new"><dt>Новые</dt><dd id="metricNew">—</dd></div>
+            <div class="metric metric-active"><dt>В работе</dt><dd id="metricActive">—</dd></div>
+            <div class="metric metric-late"><dt>Просроченные</dt><dd id="metricOverdue">—</dd></div>
+            <div class="metric metric-done"><dt>Выполнены</dt><dd id="metricResolved">—</dd></div>
+        </dl>
+        <form class="panel filters" id="filterForm" aria-label="Поиск и фильтры">
+            <div class="filter-fields">
+                <label>Поиск
+                    <input id="filterSearch" type="search" maxlength="100" placeholder="Адрес, квартира или описание">
+                </label>
+                <label>Статус
+                    <select id="filterStatus">
+                        <option value="">Все статусы</option>
+                        <option value="NEW">Новая</option>
+                        <option value="IN_PROGRESS">В работе</option>
+                        <option value="RESOLVED">Выполнена</option>
+                        <option value="CANCELLED">Отменена</option>
+                    </select>
+                </label>
+                <label>Тип проблемы
+                    <select id="filterCategory"><option value="">Все типы</option></select>
+                </label>
+                <label>Дом
+                    <select id="filterBuilding"><option value="">Все дома</option></select>
+                </label>
+            </div>
+            <div class="filter-footer">
+                <label class="inline-field">Сортировка
+                    <select id="filterSort">
+                        <option value="NEWEST">Сначала новые</option>
+                        <option value="OLDEST">Сначала старые</option>
+                        <option value="DUE">По сроку</option>
+                        <option value="ADDRESS">По адресу</option>
+                    </select>
+                </label>
+                <label class="check-field"><input type="checkbox" id="filterOverdue"> Только просроченные</label>
+                <div class="toolbar-end">
+                    <button class="button secondary" id="resetFilters" type="button">Сбросить</button>
+                    <button class="button primary" type="submit">Найти</button>
+                </div>
+            </div>
+        </form>
+        <section class="panel" aria-labelledby="requestListHeading">
+            <header class="panel-header">
+                <h2 id="requestListHeading">Заявки</h2>
+                <button type="button" class="button secondary compact" id="refreshRequests">Обновить</button>
+            </header>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Список заявок">
+                <table>
+                    <thead>
+                    <tr><th scope="col">№</th><th scope="col">Адрес и проблема</th><th scope="col">Тип проблемы</th>
+                        <th scope="col">Статус</th><th scope="col">Срок</th><th scope="col">Поступила</th></tr>
+                    </thead>
+                    <tbody id="requestRows"></tbody>
+                </table>
+            </div>
+            <p id="listFeedback" class="list-message muted" role="status"></p>
+            <footer class="paging">
+                <p id="pageCount" class="muted" aria-live="polite"></p>
+                <div class="paging-buttons">
+                    <button class="button secondary compact" id="prevPage" type="button" disabled>Назад</button>
+                    <button class="button secondary compact" id="nextPage" type="button" disabled>Далее</button>
+                </div>
+            </footer>
+        </section>
+    </main>
+
+    <main class="main-content" id="reportsView" hidden>
+        <header class="page-header">
+            <div><h1>Отчёты</h1><p class="muted">Сводка по всем зарегистрированным заявкам</p></div>
+            <button class="button secondary" type="button" id="refreshReports">Обновить</button>
+        </header>
+        <p id="reportsError" class="feedback error" role="alert"></p>
+        <div class="report-grid">
+            <section class="panel" aria-labelledby="statusReportHeading">
+                <header class="panel-header">
+                    <h2 id="statusReportHeading">По статусам</h2>
+                    <a class="button secondary compact" href="/api/reports/export?type=STATUS" download>Скачать CSV</a>
+                </header>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Отчёт по статусам">
+                    <table>
+                        <thead><tr><th scope="col">Статус</th><th scope="col">Заявок</th><th scope="col">Просрочено</th></tr></thead>
+                        <tbody id="reportStatuses"></tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="panel" aria-labelledby="categoryReportHeading">
+                <header class="panel-header">
+                    <h2 id="categoryReportHeading">По типам проблем</h2>
+                    <a class="button secondary compact" href="/api/reports/export?type=CATEGORY" download>Скачать CSV</a>
+                </header>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Отчёт по типам проблем">
+                    <table>
+                        <thead><tr><th scope="col">Тип проблемы</th><th scope="col">Заявок</th><th scope="col">Просрочено</th>
+                            <th scope="col">Среднее время, ч</th></tr></thead>
+                        <tbody id="reportCategories"></tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="panel" aria-labelledby="buildingReportHeading">
+                <header class="panel-header">
+                    <h2 id="buildingReportHeading">По домам</h2>
+                    <a class="button secondary compact" href="/api/reports/export?type=BUILDING" download>Скачать CSV</a>
+                </header>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Отчёт по домам">
+                    <table>
+                        <thead><tr><th scope="col">Адрес</th><th scope="col">Заявок</th><th scope="col">Открыто</th>
+                            <th scope="col">Просрочено</th></tr></thead>
+                        <tbody id="reportBuildings"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </main>
+</div>
+
+<dialog id="requestFormDialog" aria-labelledby="requestFormTitle">
+    <header class="dialog-header">
+        <h2 id="requestFormTitle">Новая заявка</h2>
+        <button type="button" class="button secondary compact" data-close="requestFormDialog">Закрыть</button>
+    </header>
+    <form id="requestForm" class="dialog-body request-form" method="post">
+        <div class="form-grid">
+            <label>Дом
+                <select id="formBuilding" required><option value="">Выберите дом</option></select>
+            </label>
+            <label>Квартира
+                <input id="formApartment" type="number" min="1" max="9999" step="1" required>
+            </label>
+        </div>
+        <label>Тип проблемы
+            <select id="formCategory" required><option value="">Выберите тип</option></select>
+        </label>
+        <label>Описание
+            <textarea id="formDescription" rows="4" minlength="10" maxlength="1000" required></textarea>
+        </label>
+        <p id="formError" class="feedback error" role="alert"></p>
+        <div class="dialog-actions">
+            <button class="button secondary" type="button" data-close="requestFormDialog">Отмена</button>
+            <button class="button primary" type="submit" id="saveRequest">Сохранить</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="requestDialog" aria-labelledby="requestTitle">
+    <header class="dialog-header">
+        <div class="detail-title">
+            <h2 id="requestTitle">Заявка</h2>
+            <div id="requestBadge"></div>
+        </div>
+        <button type="button" class="button secondary compact" data-close="requestDialog">Закрыть</button>
+    </header>
+    <div class="dialog-body">
+        <dl id="requestFacts" class="facts"></dl>
+        <h3>Описание проблемы</h3>
+        <p id="requestDescription" class="description"></p>
+        <p id="detailError" class="feedback error" role="alert"></p>
+        <form id="statusForm" class="status-form" method="post">
+            <label>Новый статус <select id="newStatus" required></select></label>
+            <button class="button primary" id="saveStatus" type="submit">Изменить статус</button>
+        </form>
+        <div class="detail-actions">
+            <button class="button secondary" id="editRequest" type="button" hidden>Редактировать</button>
+            <button class="button danger" id="deleteRequest" type="button" hidden>Удалить заявку</button>
+        </div>
+        <section class="history" aria-labelledby="historyTitle">
+            <h3 id="historyTitle">История заявки</h3>
+            <ol id="requestEvents"></ol>
+        </section>
+    </div>
+</dialog>
+
+<noscript><p class="boot-status">Для работы с журналом включите JavaScript в браузере.</p></noscript>
+</body>
+</html>
