@@ -35,7 +35,7 @@ final class RequestQuery {
                     (LOWER(b.street || ' ' || b.house_number || ' ' || r.apartment) LIKE ? ESCAPE '!'
                      OR LOWER(r.description) LIKE ? ESCAPE '!'
                      OR LOWER(c.name) LIKE ? ESCAPE '!'
-                     OR CAST(r.apartment AS VARCHAR) LIKE ? ESCAPE '!')
+                     OR LOWER(b.street || ', ' || b.house_number || ', кв. ' || r.apartment) LIKE ? ESCAPE '!')
                     """, search, search, search, search);
         }
         if (filter.status() != null) {

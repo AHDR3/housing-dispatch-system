@@ -62,6 +62,8 @@ class JdbcRequestDaoTest {
         assertEquals(id, requests.findPage(filter("%", 1, 2)).items().getFirst().id());
         assertEquals(1, requests.findPage(filter("%", 1, 2)).total());
         assertTrue(requests.findPage(filter("_", 1, 2)).items().isEmpty());
+        var exactAddress = requests.findPage(filter("УЛ. КАЛИНОВСКОГО, 18, кв. 42", 1, 10));
+        assertTrue(exactAddress.items().stream().anyMatch(row -> row.id() == id));
         var secondPage = requests.findPage(filter("", 2, 2));
         assertEquals(9, secondPage.total());
         assertEquals(2, secondPage.items().size());

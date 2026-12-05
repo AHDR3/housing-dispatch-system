@@ -186,16 +186,36 @@ public final class ApiHandler implements HttpHandler {
 
     private void export(HttpExchange exchange, Actor actor, ReportType type) throws IOException {
         String csv = reports.csv(actor, type);
-        Path file = Files.createTempFile("dispatch-report-", ".csv");
+        Path file = null;
+        long length;
         try {
+            file = Files.createTempFile("dispatch-report-", ".csv");
             Files.writeString(file, csv, StandardCharsets.UTF_8);
+            length = Files.size(file);
+        } catch (IOException e) {
+            deleteExport(file);
+            LOG.log(Level.WARNING, "Не удалось создать файл отчёта.", e);
+            throw new HttpError(500, "Не удалось подготовить файл отчёта.");
+        }
+
+        try {
             exchange.getResponseHeaders().set("Content-Type", "text/csv; charset=utf-8");
             exchange.getResponseHeaders().set("Content-Disposition",
                     "attachment; filename=\"" + type.fileName() + "\"");
-            exchange.sendResponseHeaders(200, Files.size(file));
+            exchange.sendResponseHeaders(200, length);
             Files.copy(file, exchange.getResponseBody());
         } finally {
-            Files.deleteIfExists(file);
+            deleteExport(file);
+        }
+    }
+
+    private static void deleteExport(Path file) {
+        if (file != null) {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException e) {
+                LOG.log(Level.WARNING, "Не удалось удалить временный файл отчёта.", e);
+            }
         }
     }
 

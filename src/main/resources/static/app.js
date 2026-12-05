@@ -493,7 +493,7 @@ ui("deleteRequest").addEventListener("click", async () => {
 ui("loginForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     ui("loginError").textContent = "";
-    const button = event.submitter;
+    const button = ui("loginButton");
     button.disabled = true;
     try {
         const actor = await api("/login", "POST", {
